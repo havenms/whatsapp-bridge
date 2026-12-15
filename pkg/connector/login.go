@@ -404,6 +404,15 @@ func (wl *WALogin) onLoginComplete(ctx context.Context) (*bridgev2.LoginStep, er
 	}
 
 	newLoginID := waid.MakeUserLoginID(wl.LoginSuccess.ID)
+	// CommSync: one WhatsApp account on one Matrix user (commsync_login.go).
+	inUse, err := commSyncLoginInUse(ctx, wl.Main.Bridge, newLoginID, wl.User.MXID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check if login already exists: %w", err)
+	} else if inUse {
+		wl.Log.Warn().Msg("Refusing a WhatsApp sign-in that another user holds; unlinking the new device")
+		unlinkRefusedDevice(wl.Log.WithContext(ctx), wl.Client)
+		return nil, ErrLoginInUse
+	}
 	ul, err := wl.User.NewLogin(ctx, &database.UserLogin{
 		ID:         newLoginID,
 		RemoteName: "+" + wl.LoginSuccess.ID.User,
@@ -420,7 +429,8 @@ func (wl *WALogin) onLoginComplete(ctx context.Context) (*bridgev2.LoginStep, er
 			WASAResynced:                   true,
 		},
 	}, &bridgev2.NewLoginParams{
-		DeleteOnConflict: true,
+		// CommSync: never move a login to another user (commsync_login.go).
+		DeleteOnConflict: false,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create user login: %w", err)
