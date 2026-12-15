@@ -94,6 +94,7 @@ func (wa *WhatsAppConnector) GetName() bridgev2.BridgeName {
 
 func (wa *WhatsAppConnector) Init(bridge *bridgev2.Bridge) {
 	wa.Bridge = bridge
+	wa.commSyncInit(bridge)
 	wa.MsgConv = msgconv.New(bridge)
 	wa.MsgConv.AnimatedStickerConfig = wa.Config.AnimatedSticker
 	wa.MsgConv.ExtEvPolls = wa.Config.ExtEvPolls
@@ -159,6 +160,8 @@ func (wa *WhatsAppConnector) Start(ctx context.Context) error {
 	if err != nil {
 		return bridgev2.DBUpgradeError{Err: err, Section: "whatsapp"}
 	}
+
+	wa.commSyncRoutes()
 
 	err = wa.migrateToLIDDMs(ctx)
 	if err != nil {
