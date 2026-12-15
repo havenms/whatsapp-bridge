@@ -32,6 +32,8 @@ package connector
 //  5. One WhatsApp account signs in on one Matrix user only
 //     (commsync_login.go), and the login's own messages use its
 //     phone-number ghost (commsync_own.go).
+//  6. The route GET /_matrix/provision/v3/commsync/phone answers the phone
+//     number of a hidden id (commsync_phone.go).
 
 import (
 	"context"
@@ -73,6 +75,7 @@ func (wa *WhatsAppConnector) commSyncRoutes() {
 	}
 	mx.Provisioning.Router.HandleFunc(CommSyncDirectPath, mx.Provisioning.PostCreateDM)
 	mx.Provisioning.Router.HandleFunc(CommSyncMessagePath, handleCommSyncMessage(mx.Provisioning, bridgeMessageStore{db: wa.Bridge.DB}))
+	mx.Provisioning.Router.HandleFunc(CommSyncPhonePath, handleCommSyncPhone(mx.Provisioning, bridgePhoneStore{portals: wa.Bridge.DB.Portal, lids: wa.DeviceStore.LIDMap}))
 }
 
 // forceMessageStatusEvents sets matrix.message_status_events to true. It
