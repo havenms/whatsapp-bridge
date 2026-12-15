@@ -169,10 +169,9 @@ const PrivateChatTopic = "WhatsApp private chat"
 const BotChatTopic = "WhatsApp chat with a bot"
 
 func (wa *WhatsAppClient) wrapDMInfo(ctx context.Context, jid types.JID) *bridgev2.ChatInfo {
-	ownID := wa.JID
-	if jid.Server == types.HiddenUserServer {
-		ownID = wa.GetLID()
-	}
+	// CommSync: the login's own member is always its phone-number ghost,
+	// also in a chat keyed by a hidden id (commsync_own.go).
+	ownID := wa.JID.ToNonAD()
 	info := &bridgev2.ChatInfo{
 		Type:  ptr.Ptr(database.RoomTypeDM),
 		Topic: ptr.Ptr(PrivateChatTopic),

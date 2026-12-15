@@ -33,6 +33,9 @@ func (wa *WhatsAppClient) makeEventSender(ctx context.Context, id types.JID) bri
 		// Send as bot
 		return bridgev2.EventSender{}
 	}
+	// CommSync: the login's own messages use its phone-number ghost
+	// (commsync_own.go).
+	id = canonicalOwnJID(id, wa.JID, wa.IsOwnJID(id))
 	var senderLoginJID types.JID
 	if wa.Main.Bridge.Config.SplitPortals {
 		// no need for sender login ID
