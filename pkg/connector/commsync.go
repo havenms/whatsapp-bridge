@@ -27,8 +27,9 @@ package connector
 //     never sends anything to WhatsApp.
 //  3. matrix.message_status_events is always true, because CommSync reads
 //     the status of every send.
-//  4. bridge.cleanup_on_logout.enabled is always false, because the send
-//     check reads the message table after a sign-out.
+//  4. Every bridge.cleanup_on_logout.bad_credentials action is always
+//     nothing, because the send check reads the message table after a
+//     session loss. A manual logout keeps the cleanup of the config.
 //  5. One WhatsApp account signs in on one Matrix user only
 //     (commsync_login.go), and the login's own messages use its
 //     phone-number ghost (commsync_own.go).
@@ -62,8 +63,10 @@ func (wa *WhatsAppConnector) commSyncInit(bridge *bridgev2.Bridge) {
 	if mx, ok := bridge.Matrix.(*matrix.Connector); ok && forceMessageStatusEvents(mx.Config) {
 		bridge.Log.Warn().Msg("matrix.message_status_events was false; the bridge sets it to true, because CommSync reads the status of every send")
 	}
-	if forceNoLogoutCleanup(bridge.Config) {
-		bridge.Log.Warn().Msg("bridge.cleanup_on_logout.enabled was true; the bridge sets it to false, because CommSync reads the message table after a sign-out")
+	// The send check reads the message table after a session loss, so that
+	// logout must keep the portals and their messages.
+	if forceKeepOnBadCredentials(bridge.Config) {
+		bridge.Log.Warn().Msg("bridge.cleanup_on_logout.bad_credentials had an action; the bridge sets it to nothing, because CommSync reads the message table after a session loss")
 	}
 }
 
@@ -88,20 +91,30 @@ func forceMessageStatusEvents(cfg *bridgeconfig.Config) bool {
 	return true
 }
 
-// forceNoLogoutCleanup sets bridge.cleanup_on_logout.enabled to false. It
-// returns true when the config had it on. A nil config changes nothing.
+// forceKeepOnBadCredentials sets every bridge.cleanup_on_logout.bad_credentials
+// action to nothing. It returns true when the config had another action. A
+// nil config changes nothing.
 //
-// A logout cleanup can delete the portals of the login, and the message
-// rows of a portal go with it. CommSync asks the send check about the open
-// sends of a login right after a sign-out. With a cleanup the check would
-// always answer false, and a send that WhatsApp took would show Not
-// delivered.
-func forceNoLogoutCleanup(cfg *bridgeconfig.BridgeConfig) bool {
-	if cfg == nil || !cfg.CleanupOnLogout.Enabled {
+// CommSync asks the send check about the open sends of a login right after a
+// session loss (bad credentials). A cleanup there would delete the portals and
+// their message rows, so the check would always answer false, and a send that
+// WhatsApp took would show Not delivered. A manual logout is different: it is
+// the removal of the line in CommSync, so its cleanup (bridgev2.yq) deletes
+// the login's own portals, and CommSync then purges the rooms from the
+// homeserver (apps/server/src/providers/bridge/purge.ts).
+func forceKeepOnBadCredentials(cfg *bridgeconfig.BridgeConfig) bool {
+	if cfg == nil {
 		return false
 	}
-	cfg.CleanupOnLogout.Enabled = false
-	return true
+	bc := &cfg.CleanupOnLogout.BadCredentials
+	changed := false
+	for _, action := range []*bridgeconfig.CleanupAction{&bc.Private, &bc.Relayed, &bc.SharedNoUsers, &bc.SharedHasUsers} {
+		if *action != bridgeconfig.CleanupActionNothing && *action != bridgeconfig.CleanupActionNull {
+			*action = bridgeconfig.CleanupActionNothing
+			changed = true
+		}
+	}
+	return changed
 }
 
 // commSyncMessageStore is the part of the bridge database that the send

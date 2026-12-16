@@ -81,17 +81,23 @@ func TestForceMessageStatusEvents(t *testing.T) {
 	isFalse(t, forceMessageStatusEvents(nil), "nil")
 }
 
-func TestForceNoLogoutCleanup(t *testing.T) {
+func TestForceKeepOnBadCredentials(t *testing.T) {
 	on := &bridgeconfig.BridgeConfig{}
 	on.CleanupOnLogout.Enabled = true
-	isTrue(t, forceNoLogoutCleanup(on), "on changes")
-	isFalse(t, on.CleanupOnLogout.Enabled, "on is now off")
+	on.CleanupOnLogout.Manual.Private = bridgeconfig.CleanupActionDelete
+	on.CleanupOnLogout.BadCredentials.Private = bridgeconfig.CleanupActionDelete
+	on.CleanupOnLogout.BadCredentials.SharedHasUsers = bridgeconfig.CleanupActionKick
+	isTrue(t, forceKeepOnBadCredentials(on), "a bad_credentials action changes")
+	isTrue(t, on.CleanupOnLogout.Enabled, "the cleanup stays on")
+	equal(t, bridgeconfig.CleanupActionDelete, on.CleanupOnLogout.Manual.Private, "the manual action stays")
+	equal(t, bridgeconfig.CleanupActionNothing, on.CleanupOnLogout.BadCredentials.Private, "private is now nothing")
+	equal(t, bridgeconfig.CleanupActionNothing, on.CleanupOnLogout.BadCredentials.SharedHasUsers, "shared_has_users is now nothing")
 
-	off := &bridgeconfig.BridgeConfig{}
-	isFalse(t, forceNoLogoutCleanup(off), "off does not change")
-	isFalse(t, off.CleanupOnLogout.Enabled, "off stays off")
+	kept := &bridgeconfig.BridgeConfig{}
+	kept.CleanupOnLogout.BadCredentials.Private = bridgeconfig.CleanupActionNothing
+	isFalse(t, forceKeepOnBadCredentials(kept), "nothing does not change")
 
-	isFalse(t, forceNoLogoutCleanup(nil), "nil")
+	isFalse(t, forceKeepOnBadCredentials(nil), "nil")
 }
 
 type fakeMessageStore struct {
